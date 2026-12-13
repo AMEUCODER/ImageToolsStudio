@@ -25,6 +25,8 @@ class BaseTool(ABC):
     label: ClassVar[str] = ""         # text shown in the UI
     description: ClassVar[str] = ""
     params: ClassVar[list[ParamSpec]] = []
+    accepts: ClassVar[str] = "image"    # "pdf" = the tool needs the opened PDF, not just its preview image
+    produces: ClassVar[str] = "image"   # "pdf" = besides the image it makes a PDF file (see engine/outputs.py)
 
     @abstractmethod
     def run(self, image: Image.Image, params: dict[str, Any], ctx: ToolContext) -> Image.Image:
@@ -36,4 +38,6 @@ class BaseTool(ABC):
             label=self.label or self.name,
             description=self.description,
             params=list(self.params),
+            accepts=self.accepts,
+            produces=self.produces,
         )

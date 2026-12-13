@@ -1,8 +1,9 @@
 """The two endpoints every client uses (desktop RemoteRunner and the PWA):
 
     GET  /api/tools          -> [ToolInfo, ...]
-    POST /api/tools/{name}   multipart: file=<image>, params=<JSON string>, format=png|jpeg|webp
-                             -> the result image, or {"detail": "message"} with a 4xx/5xx status
+    POST /api/tools/{name}   multipart: file=<image or PDF>, params=<JSON string>,
+                             format=png|jpeg|webp, or pdf for a tool that makes a PDF
+                             -> the result, or {"detail": "message"} with a 4xx/5xx status
 """
 from __future__ import annotations
 

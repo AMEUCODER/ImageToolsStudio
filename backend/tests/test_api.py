@@ -197,3 +197,110 @@ def test_desktop_remote_runner_works_against_this_api(live_url):
         runner.run("blur", source, {"mode": "sideways"})
     with pytest.raises(RunnerError, match="teleport"):
         runner.run("teleport", source, {})
+
+
+# ---- PDFs ---------------------------------------------------------------------
+def make_pdf(pages=3, size=(300, 400)) -> bytes:
+    colors = [(240, 200, 200), (200, 240, 200), (200, 200, 240), (240, 240, 200)]
+    sheets = [Image.new("RGB", size, colors[i % 4]) for i in range(pages)]
+    buffer = io.BytesIO()
+    sheets[0].save(buffer, "PDF", save_all=True, append_images=sheets[1:])
+    return buffer.getvalue()
+
+
+def near(pixel, expected, tolerance=2) -> bool:
+    """PDF renderers round colors by a unit or two."""
+    return all(abs(a - b) <= tolerance for a, b in zip(pixel, expected))
+
+
+def test_health_reports_pdf_support(client):
+    assert client.get("/api/health").json()["pdf_support"] is True
+
+
+def test_open_a_pdf_returns_page_one_as_png(client):
+    files = {"file": ("doc.pdf", make_pdf(pages=3), "application/pdf")}
+    response = client.post("/api/open", files=files)
+    assert response.status_code == 200 and response.headers["content-type"] == "image/png"
+    assert response.headers["x-source-kind"] == "pdf" and response.headers["x-pdf-pages"] == "3"
+    page = Image.open(io.BytesIO(response.content))
+    assert page.size == (int(response.headers["x-image-width"]), int(response.headers["x-image-height"]))
+    assert near(page.getpixel((5, 5)), (240, 200, 200))                  # page 1 is the pink one
+
+
+def test_open_a_normal_image_still_works(client):
+    response = client.post("/api/open", files={"file": ("a.png", make_png((40, 30)), "image/png")})
+    assert response.status_code == 200 and response.headers["x-source-kind"] == "image"
+    assert "x-pdf-pages" not in response.headers
+
+
+def test_a_broken_pdf_is_a_clear_400(client):
+    response = client.post("/api/open", files={"file": ("x.pdf", b"%PDF-1.4 this is not really a pdf", "application/pdf")})
+    assert response.status_code == 400 and "PDF" in response.json()["detail"]
+
+
+def test_pdf_to_images_reads_the_uploaded_pdf(client):
+    pdf = make_pdf(pages=3)
+    one = run(client, "pdf_to_images", {"layout": "One page", "page": 2, "dpi": 72}, data=pdf)
+    assert one.status_code == 200
+    page = Image.open(io.BytesIO(one.content))
+    assert page.size == (300, 400) and near(page.getpixel((5, 5)), (200, 240, 200))   # page 2 is the green one
+
+    stacked = run(client, "pdf_to_images", {"layout": "All pages (stacked)", "dpi": 72}, data=pdf)
+    assert Image.open(io.BytesIO(stacked.content)).height > 3 * 400
+
+
+def test_pdf_to_images_needs_a_pdf_and_a_real_page_number(client):
+    plain = run(client, "pdf_to_images", {}, data=make_png())
+    assert plain.status_code == 400 and "Open a PDF" in plain.json()["detail"]
+    too_far = run(client, "pdf_to_images", {"page": 9}, data=make_pdf(pages=2))
+    assert too_far.status_code == 400 and "2 page" in too_far.json()["detail"]
+
+
+def test_tool_list_says_which_tools_use_pdfs(client):
+    tools = {t["name"]: t for t in client.get("/api/tools").json()}
+    assert tools["pdf_to_images"]["accepts"] == "pdf" and tools["img2pdf"]["produces"] == "pdf"
+    assert tools["blur"]["accepts"] == "image" and tools["blur"]["produces"] == "image"
+
+
+def test_image_to_pdf_gives_a_preview_and_the_pdf_file(client):
+    photo = make_png((1600, 900), (30, 120, 200))
+    preview = run(client, "img2pdf", {"page": "A4", "quality": "Draft (small file)"}, data=photo)
+    assert preview.status_code == 200 and preview.headers["content-type"] == "image/png"
+    assert preview.headers["x-image-width"] == "1754"                          # A4 landscape at 150 dpi
+
+    pdf = run(client, "img2pdf", {"page": "A4", "quality": "Draft (small file)"}, data=photo, format="pdf")
+    assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
+    assert pdf.content.startswith(b"%PDF-")
+
+    # the PDF we made is something this API can open again
+    again = client.post("/api/open", files={"file": ("made.pdf", pdf.content, "application/pdf")})
+    assert again.status_code == 200 and again.headers["x-pdf-pages"] == "1"
+
+
+def test_pdf_format_is_refused_for_tools_that_make_no_pdf(client):
+    response = run(client, "blur", {"mode": "whole"}, format="pdf")
+    assert response.status_code == 422 and "pdf" in response.json()["detail"].lower()
+
+
+def test_pdf_upload_size_limit(tmp_path):
+    with TestClient(create_app(settings(tmp_path, max_upload_mb=1))) as client:
+        response = client.post("/api/open", files={"file": ("big.pdf", make_pdf() + b"\0" * (1024 * 1024 + 1), "application/pdf")})
+        assert response.status_code == 413
+
+
+def test_desktop_remote_runner_handles_pdfs(live_url, tmp_path):
+    """Open a PDF like the desktop does, run a PDF tool remotely, and fetch the PDF a tool made."""
+    from engine.image_loader import load_image
+    from engine.outputs import get_output
+    from runners.remote_runner import RemoteRunner
+
+    path = tmp_path / "doc.pdf"
+    path.write_bytes(make_pdf(pages=3))
+    runner = RemoteRunner(live_url)
+
+    page_one = load_image(path)                                          # what Open does
+    stacked = runner.run("pdf_to_images", page_one, {"layout": "All pages (stacked)", "dpi": 72})
+    assert stacked.height > 3 * 400                                      # all three pages came back
+
+    made = runner.run("img2pdf", Image.new("RGB", (800, 600), "red"), {})
+    assert get_output(made).data.startswith(b"%PDF-") and get_output(made).extension == "pdf"

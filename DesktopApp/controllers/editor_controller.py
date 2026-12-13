@@ -15,6 +15,8 @@ from PIL import Image
 
 from engine.image_exporter import save_image
 from engine.image_loader import load_image
+from engine.outputs import OutputFile, get_output
+from engine.pdf_reader import PDF_INFO_KEY, PDF_PAGES_KEY
 
 HISTORY_LIMIT = 20
 POLL_MS = 50
@@ -35,23 +37,37 @@ class EditorController:
         try:
             image = load_image(path)
         except Exception as exc:                      # noqa: BLE001 - show any read error
-            self.view.show_error(f"Could not open image: {exc}")
+            self.view.show_error(f"Could not open the file: {exc}")
             return
         self.original = image
         self.image = image
         self._history.clear()
         self.view.show_image(image)
         self.view.set_can_undo(False)
-        self.view.set_status(f"Opened {Path(path).name}  ({image.width}x{image.height})")
+        pages = image.info.get(PDF_PAGES_KEY)
+        shown = f"PDF, {pages} page(s), showing page 1" if pages else f"{image.width}x{image.height}"
+        self.view.set_status(f"Opened {Path(path).name}  ({shown})")
+
+    def document(self) -> OutputFile | None:
+        """The file (for example a PDF) the current result can be saved as, if its tool made one."""
+        return get_output(self.image) if self.image is not None else None
 
     def save_image(self, path: str) -> None:
         if self.image is None:
             self.view.show_error("Nothing to save yet")
             return
+        document = self.document()
+        wants_pdf = Path(path).suffix.lower() == ".pdf"
+        if wants_pdf and document is None:
+            self.view.show_error("There is no PDF yet. Run Image to PDF first, then save.")
+            return
         try:
-            save_image(self.image, path)
+            if document is not None and Path(path).suffix.lower() == f".{document.extension}":
+                Path(path).write_bytes(document.data)    # the PDF the tool made
+            else:
+                save_image(self.image, path)
         except Exception as exc:                      # noqa: BLE001
-            self.view.show_error(f"Could not save image: {exc}")
+            self.view.show_error(f"Could not save: {exc}")
             return
         self.view.set_status(f"Saved {path}")
 
@@ -65,7 +81,7 @@ class EditorController:
 
         self._busy = True
         self.view.set_busy(True, tool)
-        source = self.image
+        source = self._with_pdf(self.image)
 
         def worker() -> None:
             try:
@@ -75,6 +91,16 @@ class EditorController:
 
         threading.Thread(target=worker, daemon=True).start()
         self.view.after(POLL_MS, self._poll)
+
+    def _with_pdf(self, image: Image.Image) -> Image.Image:
+        """Edits make new images that forget the PDF they came from. Hand it back, so tools that
+        need the PDF (PDF to Images) keep working after you blur or crop the preview."""
+        pdf = self.original.info.get(PDF_INFO_KEY) if self.original is not None else None
+        if pdf is None or PDF_INFO_KEY in image.info:
+            return image
+        image = image.copy()
+        image.info[PDF_INFO_KEY] = pdf
+        return image
 
     def _poll(self) -> None:
         try:

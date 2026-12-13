@@ -7,13 +7,14 @@ interface Props {
   tool: ToolInfo | undefined
   values: ParamValues
   hasImage: boolean
+  hasPdf: boolean
   busy: string | null
   onChange: (name: string, value: ParamValue) => void
   onReset: () => void
   onApply: () => void
 }
 
-export function Inspector({ tool, values, hasImage, busy, onChange, onReset, onApply }: Props) {
+export function Inspector({ tool, values, hasImage, hasPdf, busy, onChange, onReset, onApply }: Props) {
   if (!tool) {
     return (
       <aside className="inspector" aria-label="Options">
@@ -23,7 +24,9 @@ export function Inspector({ tool, values, hasImage, busy, onChange, onReset, onA
   }
 
   const changed = Object.entries(defaultsFor(tool)).some(([k, v]) => values[k] !== v)
-  const disabled = !hasImage || busy !== null
+  const needsPdf = tool.accepts === 'pdf'              // e.g. PDF to Images works on the opened PDF
+  const ready = needsPdf ? hasPdf : hasImage
+  const disabled = !ready || busy !== null
 
   return (
     <aside className="inspector" aria-label={`${tool.label} options`}>
@@ -46,10 +49,10 @@ export function Inspector({ tool, values, hasImage, busy, onChange, onReset, onA
 
       <div className="inspector__foot">
         <button className="btn btn--primary btn--wide" onClick={onApply} disabled={disabled}>
-          {busy ? <><SpinnerIcon /> Applying {busy}</> : `Apply ${tool.label}`}
+          {busy ? <><SpinnerIcon /> {busy}</> : `Apply ${tool.label}`}
         </button>
         <div className="inspector__sub">
-          <span>{hasImage ? 'Ctrl+Enter applies' : 'Open a photo to apply this tool'}</span>
+          <span>{ready ? 'Ctrl+Enter applies' : needsPdf ? 'Open a PDF to use this tool' : 'Open a photo to apply this tool'}</span>
           <button className="btn btn--ghost btn--small" onClick={onReset} disabled={!changed}>
             <ResetIcon /> Reset options
           </button>

@@ -20,6 +20,10 @@ export interface ToolInfo {
   label: string
   description: string
   params: ParamSpec[]
+  /** 'pdf' = the tool reads the opened PDF itself, not just the preview picture */
+  accepts: 'image' | 'pdf'
+  /** 'pdf' = besides the picture, the tool makes a PDF file to download */
+  produces: 'image' | 'pdf'
 }
 
 export interface Health {
@@ -29,4 +33,5 @@ export interface Health {
   device: string
   auth_required: boolean
   max_upload_mb: number
+  pdf_support: boolean
 }

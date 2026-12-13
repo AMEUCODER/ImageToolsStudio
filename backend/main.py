@@ -20,7 +20,7 @@ except ImportError:  # plain checkout: use the DesktopApp folder next to this on
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.routes import health, tools
+from api.routes import files, health, tools
 from engine.engine import Engine
 from services.image_service import ImageService
 from settings import Settings, load_settings
@@ -44,10 +44,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST"],
         allow_headers=["Authorization", "Content-Type"],
-        expose_headers=["X-Image-Width", "X-Image-Height", "X-Process-Ms"],
+        expose_headers=["X-Image-Width", "X-Image-Height", "X-Process-Ms", "X-Source-Kind", "X-Pdf-Pages"],
     )
     app.include_router(health.router, prefix="/api")
     app.include_router(tools.router, prefix="/api")
+    app.include_router(files.router, prefix="/api")
     return app
 
 

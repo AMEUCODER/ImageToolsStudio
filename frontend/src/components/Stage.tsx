@@ -8,13 +8,15 @@ interface Props {
   index: number
   busy: string | null
   maxMb: number
+  pdfPages?: number
+  downloadLabel: string
   onOpen: () => void
   onSample: () => void
   onDownload: () => void
   onDropFile: (file: File) => void
 }
 
-export function Stage({ frames, index, busy, maxMb, onOpen, onSample, onDownload, onDropFile }: Props) {
+export function Stage({ frames, index, busy, maxMb, pdfPages, downloadLabel, onOpen, onSample, onDownload, onDropFile }: Props) {
   const [dragging, setDragging] = useState(false)
   const [compare, setCompare] = useState(true)
 
@@ -41,16 +43,17 @@ export function Stage({ frames, index, busy, maxMb, onOpen, onSample, onDownload
       <div className="stage__bar">
         <div className="stage__meta">
           {current && <span className="chip">{current.width} × {current.height} px</span>}
+          {pdfPages != null && <span className="chip">PDF · {pdfPages} {pdfPages === 1 ? 'page' : 'pages'}</span>}
           {current?.ms != null && <span className="chip chip--accent">{current.label} took {current.ms} ms</span>}
         </div>
         <div className="stage__actions">
-          <button className="btn" onClick={onOpen}><OpenIcon /> Open photo</button>
+          <button className="btn" onClick={onOpen}><OpenIcon /> Open file</button>
           {sameShape && (
             <button className="btn" aria-pressed={compare} onClick={() => setCompare((c) => !c)}>
               <CompareIcon /> Compare
             </button>
           )}
-          {current && <button className="btn" onClick={onDownload}><DownloadIcon /> Download</button>}
+          {current && <button className="btn" onClick={onDownload}><DownloadIcon /> {downloadLabel}</button>}
         </div>
       </div>
 
@@ -66,13 +69,13 @@ export function Stage({ frames, index, busy, maxMb, onOpen, onSample, onDownload
             <span className="drop__mark drop__mark--tr" />
             <span className="drop__mark drop__mark--bl" />
             <span className="drop__mark drop__mark--br" />
-            <h1 className="drop__title">Drop a photo to start</h1>
+            <h1 className="drop__title">{busy ?? 'Drop a photo or PDF to start'}</h1>
             <p className="drop__hint">
-              PNG, JPEG or WebP, up to {maxMb} MB. You can also paste an image from the clipboard.
+              PNG, JPEG, WebP or PDF, up to {maxMb} MB. You can also paste an image from the clipboard.
             </p>
             <div className="drop__actions">
-              <button className="btn btn--primary" onClick={onOpen}>Choose a photo</button>
-              <button className="btn" onClick={onSample}>Use a sample</button>
+              <button className="btn btn--primary" onClick={onOpen} disabled={busy !== null}>Choose a file</button>
+              <button className="btn" onClick={onSample} disabled={busy !== null}>Use a sample</button>
             </div>
           </div>
         ) : (
@@ -88,7 +91,7 @@ export function Stage({ frames, index, busy, maxMb, onOpen, onSample, onDownload
             {busy && (
               <div className="frame__busy" role="status">
                 <span className="frame__sweep" />
-                <span className="frame__busy-text">Applying {busy}</span>
+                <span className="frame__busy-text">{busy}</span>
               </div>
             )}
           </div>

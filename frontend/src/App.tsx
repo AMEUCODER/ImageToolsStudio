@@ -14,10 +14,11 @@ import { useInstallPrompt } from './hooks/useInstallPrompt'
 import { useTheme } from './hooks/useTheme'
 import { useToasts } from './hooks/useToasts'
 import { useTools } from './hooks/useTools'
-import { setToken } from './services/api'
+import { isPdf, setToken } from './services/api'
 import type { ParamValue, ParamValues } from './types/api'
 
 const EXTENSIONS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }
+const OPEN_ACCEPT = 'image/*,application/pdf,.pdf'
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
@@ -45,8 +46,8 @@ export function App() {
   // ---- opening images ----
   const openFile = useCallback(
     (file: File) => {
-      if (!file.type.startsWith('image/')) return notify('error', "That file isn't an image. Use PNG, JPEG or WebP.")
-      if (file.size > maxMb * 1024 * 1024) return notify('error', `That image is larger than ${maxMb} MB.`)
+      if (!file.type.startsWith('image/') && !isPdf(file)) return notify('error', "That file isn't an image or a PDF. Use PNG, JPEG, WebP or PDF.")
+      if (file.size > maxMb * 1024 * 1024) return notify('error', `That file is larger than ${maxMb} MB.`)
       editor.load(file)
     },
     [editor.load, maxMb, notify],
@@ -68,10 +69,21 @@ export function App() {
     const frame = editor.current
     if (!frame) return
     const link = document.createElement('a')
-    link.href = frame.url
-    link.download = `${frame.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${frame.id}.${EXTENSIONS[frame.blob.type] ?? 'png'}`
+    // A tool that makes a file (the PDF) is downloaded as that file; otherwise the picture itself.
+    const url = frame.file ? URL.createObjectURL(frame.file.blob) : frame.url
+    const ext = frame.file?.ext ?? EXTENSIONS[frame.blob.type] ?? 'png'
+    link.href = url
+    link.download = `${frame.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${frame.id}.${ext}`
     link.click()
+    if (frame.file) setTimeout(() => URL.revokeObjectURL(url), 10_000)
   }
+  const downloadLabel = editor.current?.file ? `Download ${editor.current.file.ext.toUpperCase()}` : 'Download'
+
+  // A tool added to the backend shows up by itself: the health check notices the new tool count.
+  const serverToolCount = health.health?.tools
+  useEffect(() => {
+    if (tools.status === 'ready' && serverToolCount != null && serverToolCount !== tools.tools.length) tools.reload()
+  }, [serverToolCount, tools.status, tools.tools.length, tools.reload])
 
   // ---- keyboard and clipboard ----
   useEffect(() => {
@@ -144,6 +156,8 @@ export function App() {
             index={editor.index}
             busy={editor.busy}
             maxMb={maxMb}
+            pdfPages={editor.pdf?.pages}
+            downloadLabel={downloadLabel}
             onOpen={() => fileInput.current?.click()}
             onSample={openSample}
             onDownload={download}
@@ -162,6 +176,7 @@ export function App() {
           tool={tool}
           values={values}
           hasImage={editor.current !== undefined}
+          hasPdf={editor.pdf !== null}
           busy={editor.busy}
           onChange={setValue}
           onReset={resetValues}
@@ -172,7 +187,7 @@ export function App() {
       <input
         ref={fileInput}
         type="file"
-        accept="image/*"
+        accept={OPEN_ACCEPT}
         hidden
         onChange={(e) => {
           const file = e.target.files?.[0]

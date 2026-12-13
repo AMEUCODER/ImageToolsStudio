@@ -1,7 +1,7 @@
 """The only backend code that touches images and calls engine.run().
 
 Routes stay thin: they pass bytes in and get bytes out. Everything that can go wrong with
-an upload (too big, not an image, too many pixels) is turned into a clear HTTP error here.
+an upload (too big, not an image or PDF, too many pixels) is turned into a clear HTTP error here.
 """
 from __future__ import annotations
 
@@ -13,8 +13,11 @@ from fastapi import HTTPException
 from PIL import Image, UnidentifiedImageError
 
 from engine.engine import Engine
+from engine.errors import EngineError, ModelUnavailable
 from engine.image_exporter import image_to_bytes
 from engine.image_loader import image_from_bytes
+from engine.outputs import get_output
+from engine.pdf_reader import is_pdf_bytes
 from settings import Settings
 
 FORMATS = {
@@ -39,12 +42,20 @@ class ImageService:
         while chunk := stream.read(1 << 20):
             data += chunk
             if len(data) > limit:
-                raise HTTPException(413, f"Image is larger than {self.settings.max_upload_mb} MB")
+                raise HTTPException(413, f"The file is larger than {self.settings.max_upload_mb} MB")
         if not data:
             raise HTTPException(400, "The uploaded file is empty")
         return bytes(data)
 
     def decode(self, data: bytes) -> Image.Image:
+        """Bytes -> image. A PDF becomes its first page, with the PDF kept attached for the tools."""
+        if is_pdf_bytes(data):
+            try:
+                return image_from_bytes(data)
+            except ModelUnavailable as exc:                          # pypdfium2 is not installed
+                raise HTTPException(503, str(exc)) from None
+            except EngineError as exc:                               # password, no pages, damaged
+                raise HTTPException(400, str(exc)) from None
         try:
             with Image.open(io.BytesIO(data)) as probe:             # reads the header only
                 width, height = probe.size
@@ -56,7 +67,7 @@ class ImageService:
         except HTTPException:
             raise
         except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
-            raise HTTPException(400, "This file is not a readable image (use PNG, JPEG, WebP, BMP or TIFF)") from None
+            raise HTTPException(400, "This file is not a readable image (use PNG, JPEG, WebP, BMP, TIFF or PDF)") from None
 
     # ---- run -----------------------------------------------------------------
     def run(self, tool: str, image: Image.Image, params: dict[str, Any]) -> Image.Image:
@@ -70,8 +81,13 @@ class ImageService:
     # ---- image -> response ---------------------------------------------------
     @staticmethod
     def encode(image: Image.Image, fmt: str) -> tuple[bytes, str]:
-        try:
-            pil_format, media_type = FORMATS[fmt.lower()]
-        except KeyError:
-            raise HTTPException(422, f"Unknown format '{fmt}'. Use png, jpeg or webp.") from None
-        return image_to_bytes(image, pil_format), media_type
+        """The result as png/jpeg/webp, or as the file the tool made (for example format=pdf)."""
+        fmt = fmt.lower()
+        if fmt in FORMATS:
+            pil_format, media_type = FORMATS[fmt]
+            return image_to_bytes(image, pil_format), media_type
+        output = get_output(image)
+        if output is not None and output.extension == fmt:
+            return output.data, output.mime
+        available = [*FORMATS, *([output.extension] if output else [])]
+        raise HTTPException(422, f"'{fmt}' is not available for this tool. Use one of: {', '.join(sorted(set(available)))}.")

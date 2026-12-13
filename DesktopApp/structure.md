@@ -224,3 +224,20 @@ PWA:
 ```
 
 All three paths end in the same `engine.run(tool, image, params)`, so a tool is written once and works everywhere.
+
+
+## Added: PDFs and faster tool building
+
+| File | What it does |
+|---|---|
+| `engine/pdf_reader.py` | Opens PDFs (pypdfium2) and renders pages. `first_page_image()` gives the preview and keeps the PDF attached in `image.info`. |
+| `engine/outputs.py` | `attach_output()` / `get_output()`: a file (for example a PDF) that travels with a tool's result image. |
+| `engine/tool_kit.py` | The `@tool` decorator and option helpers (`slider`, `choice`, ...): a tool as one function. Checks the function against its options at start-up. |
+| `engine/tools/pdf2img/tool.py` | PDF to Images: one page, all pages stacked, or a contact sheet. `accepts = "pdf"`. |
+| `engine/tools/img2pdf/tool.py` | Image to PDF: A4, Letter or fit-to-image, margin and quality. `produces = "pdf"`. |
+| `toolbox.py` | `new` makes a working tool, `list` shows every tool and why any failed, `try` runs a tool on a file. |
+| `tests/test_every_tool.py` | Runs every tool in `engine/tools/` automatically. A new tool needs no test to be checked. |
+| `tests/test_tool_kit.py`, `tests/test_pdf.py` | The `@tool` helper, and opening / converting / saving PDFs. |
+
+`image_loader.py` now opens PDFs (by their first bytes, not the file name). `ToolInfo` has two new fields,
+`accepts` and `produces`, so clients know which tools read a PDF or make one.

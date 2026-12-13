@@ -27,6 +27,10 @@ class BaseRunner(ABC):
     def run(self, tool: str, image: Image.Image, params: dict[str, Any] | None = None) -> Image.Image:
         ...
 
+    def problems(self) -> dict[str, str]:
+        """Tools that exist on disk but failed to load: {folder name: reason}. Empty when all is well."""
+        return {}
+
     def list_tools(self) -> list[str]:
         return [info.name for info in self.describe_tools()]
 

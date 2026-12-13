@@ -70,16 +70,47 @@ export interface RunResult {
   ms: number
 }
 
+/** What the server made of an uploaded file. A PDF arrives as a picture of its first page. */
+export interface OpenResult {
+  blob: Blob
+  width: number
+  height: number
+  kind: 'image' | 'pdf'
+  pages: number
+}
+
+export const isPdf = (file: Blob): boolean =>
+  file.type === 'application/pdf' || (file instanceof File && file.name.toLowerCase().endsWith('.pdf'))
+
+/** Browsers can't show a PDF in <img>, so the server renders page 1 for us. */
+export async function openOnServer(file: Blob, signal?: AbortSignal): Promise<OpenResult> {
+  const form = new FormData()
+  form.append('file', file, file instanceof File ? file.name : 'file')
+  const res = await request('/api/open', { method: 'POST', body: form, headers: authHeaders(), signal })
+  return {
+    blob: await res.blob(),
+    width: Number(res.headers.get('X-Image-Width')),
+    height: Number(res.headers.get('X-Image-Height')),
+    kind: res.headers.get('X-Source-Kind') === 'pdf' ? 'pdf' : 'image',
+    pages: Number(res.headers.get('X-Pdf-Pages') ?? 1),
+  }
+}
+
+/**
+ * Run a tool. `format` is what comes back: a picture (png) or, for tools that make one, the file itself (pdf).
+ * `input` is the current picture, or the opened PDF for tools that read PDFs.
+ */
 export async function runTool(
   tool: string,
-  image: Blob,
+  input: Blob,
   params: ParamValues,
   signal?: AbortSignal,
+  format: string = 'png',
 ): Promise<RunResult> {
   const form = new FormData()
-  form.append('file', image, 'image')
+  form.append('file', input, input instanceof File ? input.name : 'image')
   form.append('params', JSON.stringify(params))
-  form.append('format', 'png')
+  form.append('format', format)
 
   const res = await request(`/api/tools/${encodeURIComponent(tool)}`, {
     method: 'POST',

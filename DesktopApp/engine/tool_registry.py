@@ -1,6 +1,7 @@
 """Finds every tool in engine/tools/ automatically.
 
-Adding a tool = adding a folder with a tool.py that defines a BaseTool subclass.
+Adding a tool = adding a folder with a tool.py. Either a @tool function (engine/tool_kit.py,
+the short way) or a BaseTool subclass (the long way, for tools that need more).
 A tool that fails to import is skipped and reported in `registry.failed`, so one
 broken tool never stops the app from starting.
 """
@@ -22,6 +23,8 @@ class ToolRegistry:
         self.failed: dict[str, str] = {}
 
     def register(self, tool: BaseTool) -> None:
+        if tool.name in self._tools:
+            raise ValueError(f"Two tools are called '{tool.name}'. Tool names must be unique.")
         self._tools[tool.name] = tool
 
     def discover(self) -> None:
@@ -44,7 +47,10 @@ class ToolRegistry:
                     and obj.__module__ == module.__name__
                     and obj.name
                 ):
-                    self.register(obj())
+                    try:
+                        self.register(obj())
+                    except Exception as exc:         # noqa: BLE001 - e.g. a duplicate name
+                        self.failed[module_info.name] = repr(exc)
 
     def get(self, name: str) -> BaseTool:
         try:

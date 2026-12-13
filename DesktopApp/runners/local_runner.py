@@ -18,6 +18,9 @@ class LocalRunner(BaseRunner):
     def describe_tools(self) -> list[ToolInfo]:
         return self.engine.describe_tools()
 
+    def problems(self) -> dict[str, str]:
+        return dict(self.engine.registry.failed)
+
     def run(self, tool: str, image: Image.Image, params: dict[str, Any] | None = None) -> Image.Image:
         try:
             return self.engine.run(tool, image, params)

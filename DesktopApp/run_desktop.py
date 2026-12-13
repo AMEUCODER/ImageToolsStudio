@@ -15,7 +15,9 @@ def main():
     else:
         runner = LocalRunner(Engine())
 
-    window = MainWindow(tool_infos=runner.describe_tools(), appearance=settings.appearance)
+    window = MainWindow(
+        tool_infos=runner.describe_tools(), appearance=settings.appearance, problems=runner.problems()
+    )
     controller = EditorController(runner=runner, view=window)
     window.bind_controller(controller)
     window.mainloop()          # blocks here until the window is closed

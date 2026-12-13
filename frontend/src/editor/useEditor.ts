@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, runTool } from '../services/api'
+import { ApiError, isPdf, openOnServer, runTool } from '../services/api'
 import type { ParamValues, ToolInfo } from '../types/api'
 
 /** One image in the history. Frame 0 is always the original upload. */
@@ -11,6 +11,14 @@ export interface Frame {
   height: number
   label: string
   ms?: number
+  /** a file to download instead of the picture, e.g. the PDF made by Image to PDF */
+  file?: { blob: Blob; ext: string }
+}
+
+/** A PDF the user opened. Tools that read PDFs get this file, whatever picture is on screen. */
+export interface OpenPdf {
+  file: Blob
+  pages: number
 }
 
 const MAX_FRAMES = 13            // the original plus 12 edits; older edits are dropped first
@@ -32,6 +40,7 @@ export function useEditor(notify: Notify) {
   const [frames, setFrames] = useState<Frame[]>([])
   const [index, setIndex] = useState(0)
   const [busy, setBusy] = useState<string | null>(null)
+  const [pdf, setPdf] = useState<OpenPdf | null>(null)
   const nextId = useRef(1)
   const abort = useRef<AbortController | null>(null)
   const live = useRef<Frame[]>([])
@@ -45,21 +54,36 @@ export function useEditor(notify: Notify) {
     }
   }, [])
 
-  const makeFrame = (blob: Blob, width: number, height: number, label: string, ms?: number): Frame => ({
-    id: nextId.current++, blob, url: URL.createObjectURL(blob), width, height, label, ms,
+  const makeFrame = (
+    blob: Blob, width: number, height: number, label: string, ms?: number, file?: Frame['file'],
+  ): Frame => ({
+    id: nextId.current++, blob, url: URL.createObjectURL(blob), width, height, label, ms, file,
   })
 
   const load = useCallback(
     async (blob: Blob) => {
       try {
-        const { width, height } = await readSize(blob)
+        let shown = blob
+        let size: { width: number; height: number }
+        let opened: OpenPdf | null = null
+        if (isPdf(blob)) {
+          setBusy('Opening PDF…')
+          const result = await openOnServer(blob)               // the server draws page 1 for us
+          shown = result.blob
+          size = { width: result.width, height: result.height }
+          opened = { file: blob, pages: result.pages }
+        } else {
+          size = await readSize(blob)
+        }
         abort.current?.abort()
         live.current.forEach((f) => URL.revokeObjectURL(f.url))
         setBusy(null)
-        setFrames([makeFrame(blob, width, height, 'Original')])
+        setPdf(opened)
+        setFrames([makeFrame(shown, size.width, size.height, opened ? 'Page 1' : 'Original')])
         setIndex(0)
       } catch (error) {
-        notify('error', (error as Error).message)
+        setBusy(null)
+        notify('error', error instanceof ApiError || error instanceof Error ? error.message : 'Could not open this file.')
       }
     },
     [notify],
@@ -71,11 +95,20 @@ export function useEditor(notify: Notify) {
       if (!source || busy) return
       const controller = new AbortController()
       abort.current = controller
-      setBusy(tool.label)
+      setBusy(`Applying ${tool.label}`)
       try {
-        const result = await runTool(tool.name, source.blob, params, controller.signal)
+        // Tools that read PDFs get the opened PDF; every other tool gets the picture on screen.
+        const input = tool.accepts === 'pdf' && pdf ? pdf.file : source.blob
+        const made = tool.produces !== 'image' ? tool.produces : null
+        const [result, file] = await Promise.all([
+          runTool(tool.name, input, params, controller.signal),
+          made ? runTool(tool.name, input, params, controller.signal, made) : null,   // the PDF to download
+        ])
         if (controller.signal.aborted) return
-        const frame = makeFrame(result.blob, result.width, result.height, tool.label, result.ms)
+        const frame = makeFrame(
+          result.blob, result.width, result.height, tool.label, result.ms,
+          file && made ? { blob: file.blob, ext: made } : undefined,
+        )
 
         // Editing from an earlier frame starts a new branch, like undo in any editor.
         const kept = live.current.slice(0, index + 1)
@@ -98,11 +131,11 @@ export function useEditor(notify: Notify) {
         }
       }
     },
-    [index, busy, notify],
+    [index, busy, pdf, notify],
   )
 
   const select = useCallback((i: number) => setIndex((cur) => (busy ? cur : Math.max(0, Math.min(i, live.current.length - 1)))), [busy])
   const undo = useCallback(() => setIndex((i) => (busy ? i : Math.max(0, i - 1))), [busy])
 
-  return { frames, index, current: frames[index], busy, load, apply, select, undo }
+  return { frames, index, current: frames[index], busy, pdf, load, apply, select, undo }
 }

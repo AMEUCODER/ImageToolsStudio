@@ -13,6 +13,7 @@ from engine.base_tool import ToolContext
 from engine.device_manager import DeviceManager
 from engine.errors import EngineError
 from engine.model_manager import ModelManager
+from engine.outputs import OUTPUT_INFO_KEY
 from engine.pipeline import Pipeline
 from engine.schemas.responses import ToolInfo
 from engine.schemas.validation import validate_params
@@ -41,6 +42,10 @@ class Engine:
         result = tool_obj.run(image, clean, ctx)
         if not isinstance(result, Image.Image):
             raise EngineError(f"Tool '{tool}' did not return an image")
+        if tool_obj.produces == "image":
+            # Many tools return a copy that still carries the input's hidden info. A file made by an
+            # earlier tool (the PDF) no longer matches this picture, so it must not travel on.
+            result.info.pop(OUTPUT_INFO_KEY, None)
         return result
 
     def pipeline(self) -> Pipeline:

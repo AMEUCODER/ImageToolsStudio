@@ -13,11 +13,12 @@ import customtkinter as ctk
 from interface.sidebar import Sidebar
 from interface.workspace import Workspace
 
-IMAGE_TYPES = [("Images", "*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff"), ("All files", "*.*")]
+OPEN_TYPES = [("Images and PDFs", "*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff *.pdf"), ("All files", "*.*")]
+IMAGE_SAVE_TYPES = [("PNG", "*.png"), ("JPEG", "*.jpg"), ("WebP", "*.webp")]
 
 
 class MainWindow(ctk.CTk):
-    def __init__(self, tool_infos, appearance: str = "dark"):
+    def __init__(self, tool_infos, appearance: str = "dark", problems: dict | None = None):
         ctk.set_appearance_mode(appearance)       # must happen before widgets exist
         ctk.set_default_color_theme("blue")
         super().__init__()
@@ -54,10 +55,13 @@ class MainWindow(ctk.CTk):
         self.bind("<Control-s>", lambda _e: self._ask_save())
         self.bind("<Control-z>", lambda _e: self.controller and self.controller.undo())
 
+        if problems:                                # a tool that failed to load must not fail silently
+            broken = ", ".join(sorted(problems))
+            self.set_status(f"{len(problems)} tool(s) failed to load: {broken}.  Run: python toolbox.py list")
+        elif not tool_infos:
+            self.set_status("No tools found. Check engine/tools/.")
         if tool_infos:
             self.sidebar.select(tool_infos[0].name)
-        else:
-            self.set_status("No tools found. Check engine/tools/.")
 
     def bind_controller(self, controller) -> None:
         self.controller = controller
@@ -68,14 +72,17 @@ class MainWindow(ctk.CTk):
         self.workspace.show_tool(self._tools[name])
 
     def _ask_open(self) -> None:
-        path = filedialog.askopenfilename(title="Open image", filetypes=IMAGE_TYPES)
+        path = filedialog.askopenfilename(title="Open image or PDF", filetypes=OPEN_TYPES)
         if path and self.controller:
             self.controller.open_image(path)
 
     def _ask_save(self) -> None:
+        document = self.controller.document() if self.controller else None
+        types = IMAGE_SAVE_TYPES
+        if document is not None:                    # the tool made a file (PDF): offer it first
+            types = [(document.extension.upper(), f"*.{document.extension}")] + IMAGE_SAVE_TYPES
         path = filedialog.asksaveasfilename(
-            title="Save image", defaultextension=".png",
-            filetypes=[("PNG", "*.png"), ("JPEG", "*.jpg"), ("WebP", "*.webp")],
+            title="Save", defaultextension=f".{document.extension}" if document else ".png", filetypes=types,
         )
         if path and self.controller:
             self.controller.save_image(path)
