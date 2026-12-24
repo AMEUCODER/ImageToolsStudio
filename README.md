@@ -85,7 +85,7 @@ cd frontend && npm run typecheck
 
 ## Status
 
-In development. The desktop app, FastAPI backend, and React PWA all share one engine with tools including **Blur**, **Auto Enhance**, **Crop**, **Rotate / Flip**, **Adjust**, **Text Watermark**, **Face Blur**, **Image to PDF**, and **PDF to Images**. See [`DesktopApp/README.md`](DesktopApp/README.md) for the engine design.
+In development. The desktop app, FastAPI backend, and React PWA all share one engine with 10 tools including **Blur**, **Auto Enhance**, **Crop**, **Rotate / Flip**, **Adjust**, **Text Watermark**, **Face Blur**, **Background Remove**, **Image to PDF**, and **PDF to Images**. See [`DesktopApp/README.md`](DesktopApp/README.md) for the engine design.
 
 ## To do
 
@@ -94,5 +94,6 @@ In development. The desktop app, FastAPI backend, and React PWA all share one en
 - [ ] Add frontend tests (only `npm run typecheck` runs today)
 - [ ] Add backend tests and frontend typecheck jobs to GitHub Actions
 - [ ] Add screenshots of the desktop app and the PWA to this README
-- [ ] Add the remaining planned tools: background removal, object removal, inpainting, outpainting, upscaling, colorization, relighting, style transfer, image to text
+- [x] Add background removal tool (`background_remove` with guided-filter edge refinement & halo de-fringing)
+- [ ] Add the remaining planned tools: object removal, inpainting, outpainting, upscaling, colorization, relighting, style transfer, image to text
 - [ ] Update `DesktopApp/README.md`, where the status section is out of date
