@@ -224,8 +224,8 @@ image_tools_studio/
 - [x] Add a GitHub Actions workflow for the DesktopApp unit tests
 - [ ] Run the desktop app on a real display and fix visual issues
 - [ ] Add frontend tests (only `npm run typecheck` runs today)
-- [ ] Add backend tests and frontend typecheck jobs to GitHub Actions
+- [x] Add backend tests and frontend typecheck jobs to GitHub Actions
 - [ ] Add screenshots of the desktop app and the PWA to this README
 - [x] Add background removal tool (`background_remove` with guided-filter edge refinement & halo de-fringing)
 - [ ] Add the remaining planned tools: object removal, inpainting, outpainting, upscaling, colorization, relighting, style transfer, image to text
-- [ ] Update `DesktopApp/README.md`, where the status section is out of date
+- [x] Update `DesktopApp/README.md`, where the status section is out of date

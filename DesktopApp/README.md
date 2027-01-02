@@ -309,7 +309,7 @@ The suites cover tool discovery, parameter validation, tool behavior, pipelines,
 | Area | State |
 |---|---|
 | Engine core, registry, validation, pipeline, model manager | Working, tested |
-| Tools: Blur, Auto Enhance, Crop, Rotate / Flip, Adjust, Text Watermark, Face Blur | Written (7 tools); engine, controller and face blur have `pytest` tests |
+| Tools: Blur, Auto Enhance, Crop, Rotate / Flip, Adjust, Text Watermark, Face Blur, Background Remove, Image to PDF, PDF to Images | Working (10 tools); all tools, engine, controller, PDFs, and background removal have `pytest` tests |
 | Controller (threading, undo, reset, save) | Working, tested with a fake view |
 | CustomTkinter window | Written, not yet checked on a real display |
 | `RemoteRunner`, FastAPI backend (`../backend`) | Written; the backend has API tests |
